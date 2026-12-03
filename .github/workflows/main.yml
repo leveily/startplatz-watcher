@@ -1,0 +1,45 @@
+name: Startplatz-Watcher
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # alle 5 Minuten (kürzer erlaubt GitHub nicht)
+  workflow_dispatch:         # manueller Start über "Run workflow"
+
+permissions:
+  contents: write            # nötig, um den Zustand zurückzuschreiben
+
+concurrency:
+  group: startplatz-watcher
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten installieren
+        run: pip install requests beautifulsoup4
+
+      - name: Startplatzbörse prüfen
+        run: python watcher.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          KEYWORDS_TRIATHLON: ${{ vars.KEYWORDS_TRIATHLON }}
+          KEYWORDS_MARATHON: ${{ vars.KEYWORDS_MARATHON }}
+
+      - name: Zustand speichern
+        run: |
+          if [ -n "$(git status --porcelain -- 'state_*.json')" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state_*.json
+            git commit -m "Zustand aktualisiert"
+            git pull --rebase
+            git push
+          fi
